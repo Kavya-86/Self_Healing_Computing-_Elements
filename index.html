@@ -1,0 +1,1525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>The Shield - Resilient Computing Demo (v2.0)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.7.0/chart.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    :root{
+      --bg:#08122b; --panel:#182e51aa;
+    }
+    html,body{height:100%; transition: background-color 1s;}
+    body{font-family:'Inter',sans-serif;background:var(--bg);color:#e6eef6;margin:0;padding:16px;}
+    .glass{background:linear-gradient(180deg, rgba(15,23,36,0.78), rgba(6,8,14,0.6));backdrop-filter: blur(6px);border:1px solid rgba(255,255,255,0.04);border-radius:12px;}
+   
+    /* --- Styles from Code 1 (Matrix BG, Attack Visuals, Glow, Scanline) --- */
+    #matrix-bg{position:fixed;inset:0;z-index:-2;opacity:0.25} /* Increased opacity for Code 1 look */
+    .attack-bg {
+        background-color: #450a0a !important;
+    }
+    .blinking-border{border:2px solid #ef4444; box-shadow:0 0 15px #ef4444, inset 0 0 15px #ef4444; animation:blink 1s infinite}
+    @keyframes blink {50% { border-color: transparent; box-shadow:none; }}
+
+    .glow-on-hover, .logic-block, .service-block {
+        transition: box-shadow 0.3s ease-in-out, transform 0.2s ease-in-out, border-color 0.3s ease;
+    }
+    .glow-on-hover:hover, .logic-block:hover, .service-block:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 0 8px rgba(34, 211, 238, 0.6), 0 0 16px rgba(34, 211, 238, 0.4);
+        border-color: rgba(34, 211, 238, 0.8) !important;
+    }
+   
+    /* Service Status from Code 1 */
+    .service-block { transition: all 0.3s ease-in-out; }
+    .status-healthy { background-color: #1f2937; border-left: 4px solid #10b981; }
+    .status-recovering { background-color: #1e1b4b; border-left: 4px solid #38bdf8; animation: pulse-blue 1.5s infinite ease-in-out; }
+    /* NEW SERVICE STATES */
+    .status-critical { background-color: #7f1d1d; border-left: 4px solid #ef4444; animation: pulse-red 1s infinite ease-in-out; }
+
+
+    /* Code 1 Scanline Overlay */
+    body::after {
+        content: " ";
+        display: block;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-image: linear-gradient( rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50% );
+        background-size: 100% 4px;
+        z-index: 1;
+        pointer-events: none;
+        opacity: 0.3;
+        animation: scan 10s linear infinite;
+    }
+    @keyframes scan {
+        0% { background-position: 0 0; }
+        100% { background-position: 0 100vh; }
+    }
+
+    /* --- Code 2 Standard Styles (enhanced with Code 1 logic block glow) --- */
+    .logic-block{aspect-ratio:1/1;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;cursor:pointer;position:relative;transition:all .25s}
+   
+    .logic-block::before { /* Inner glow from Code 1 */
+        content: '';
+        position: absolute;
+        top: 50%; left: 50%;
+        transform: translate(-50%, -50%);
+        width: 50%; height: 50%;
+        border-radius: 50%;
+        opacity: 0.2;
+        transition: all 0.3s ease;
+    }
+
+    .logic-block.healthy{background:#065f46;border:1px solid #10b981}
+    .logic-block.healthy::before { background-color: #A7F3D0; } /* Green glow */
+    .logic-block.active{background:#1e3a8a;border:1px solid #60a5fa;animation:pulse-blue 2s infinite}
+    .logic-block.active::before { background-color: #BFDBFE; } /* Blue glow */
+    .logic-block.spare{background:#374151;border:1px solid #6b7280}
+    .logic-block.spare::before { background-color: #9CA3AF; } /* Gray glow */
+    .logic-block.faulty{background:#7f1d1d;border:1px solid #ef4444;animation:pulse-red 1.5s infinite}
+    .logic-block.faulty::before { background-color: #FECACA; } /* Red glow */
+    .logic-block.broken-route { background-color: #7c2d12; border: 1px solid #f97316; animation: pulse-orange 1.5s infinite; }
+    .logic-block.broken-route::before { background-color: #fdb97b; }
+
+    @keyframes pulse-red{0%,100%{box-shadow:0 0 6px #ef4444}50%{box-shadow:0 0 14px #f87171}}
+    @keyframes pulse-blue{0%,100%{box-shadow:0 0 6px #3b82f6}50%{box-shadow:0 0 14px #60a5fa}}
+    @keyframes pulse-orange{0%,100%{box-shadow:0 0 6px #f97316}50%{box-shadow:0 0 14px #fb923c)}}
+
+    .bio-healing{animation:bioPulse 1.2s ease-in-out 3}
+    @keyframes bioPulse{0%{box-shadow:0 0 0 rgba(34,197,94,0.6)}50%{box-shadow:0 0 16px rgba(34,197,94,0.8)}100%{box-shadow:0 0 0 rgba(34,197,94,0.6)}}
+    .small-muted{color:#94a3b8;font-size:12px}
+    .gauge{width:120px;height:120px;border-radius:999px;background:conic-gradient(#06b6d4 var(--g,40%), rgba(255,255,255,0.06) 0);display:flex;align-items:center;justify-content:center;position:relative}
+    .gauge-inner{width:86px;height:86px;border-radius:999px;background:rgba(2,6,23,0.6);display:flex;align-items:center;justify-content:center;flex-direction:column}
+    .badge{padding:6px 10px;border-radius:999px;background:rgba(255,255,255,0.04);font-weight:600}
+    .twin-sandbox{background:linear-gradient(180deg,#06112433,#07122055);border:1px dashed #334155;padding:10px;border-radius:8px}
+    .meter{height:12px;background:#0f1724;border-radius:999px;overflow:hidden}
+    .meter-fill{height:100%;width:0%;background:linear-gradient(90deg,#f97316,#f43f5e);transition:width .4s}
+    .energy-meter{height:12px;background:#07101b;border-radius:999px;overflow:hidden}
+    .energy-fill{height:100%;width:0%;background:linear-gradient(90deg,#84cc16,#f59e0b);transition:width .4s}
+    table {width:100%;border-collapse:collapse}
+    th,td{padding:8px;text-align:left;border-bottom:1px solid rgba(255,255,255,0.03);font-size:13px}
+    @media (max-width:1024px){ .grid-cols-3-2 {grid-template-columns: 1fr} }
+
+    /* --- NEW: Toast Notification Styling --- */
+    #notification-container {
+        position: fixed;
+        bottom: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 100;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+    }
+    .toast {
+        padding: 12px 20px;
+        border-radius: 8px;
+        font-weight: 600;
+        color: #fff;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        opacity: 0;
+        transition: opacity 0.5s, transform 0.5s;
+        transform: translateY(20px);
+        min-width: 300px;
+        text-align: center;
+    }
+    .toast.show {
+        opacity: 1;
+        transform: translateY(0);
+    }
+    .toast-success { background-color: #10B981; border: 1px solid #047857; }
+    .toast-warning { background-color: #FBBF24; color: #333; border: 1px solid #D97706; }
+    .toast-info { background-color: #60A5FA; border: 1px solid #3B82F6; }
+
+    /* --- UNIQUE AI ANALYST STYLES --- */
+    /* Container (Default: Collapsed, Pulsing Sphere) */
+    #chat-interface {
+        position: fixed;
+        bottom: 30px;
+        right: 30px;
+        width: 60px;
+        height: 60px;
+        background: #0f172a;
+        border: 2px solid #06b6d4;
+        border-radius: 9999px;
+        box-shadow: 0 0 10px #06b6d4;
+        display: flex;
+        flex-direction: column;
+        z-index: 50;
+        transition: all 0.4s ease-in-out;
+        overflow: hidden;
+        animation: blue-pulse 2s infinite;
+    }
+    /* Expanded State */
+    #chat-interface.open {
+        width: 350px;
+        height: 500px;
+        border-radius: 12px;
+        box-shadow: 0 0 15px rgba(34, 211, 238, 0.8), 0 0 30px rgba(34, 211, 238, 0.5);
+        animation: none;
+    }
+
+    @keyframes blue-pulse {
+        0% { box-shadow: 0 0 0 rgba(6, 182, 212, 0.4); }
+        50% { box-shadow: 0 0 15px rgba(6, 182, 212, 0.8), 0 0 25px rgba(6, 182, 212, 0.5); }
+        100% { box-shadow: 0 0 0 rgba(6, 182, 212, 0.4); }
+    }
+
+    /* Scanning Ring Effect */
+    @keyframes spin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+    }
+    #scanning-ring {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        border-radius: 9999px;
+        border: 2px solid transparent;
+        border-top-color: #34d399; /* Neon Green contrast */
+        border-right-color: #38bdf8; /* Blue accent */
+        animation: spin 3s linear infinite;
+        opacity: 0.8;
+    }
+    #chat-interface.open #scanning-ring {
+        display: none; /* Hide ring when open */
+    }
+
+    .chat-header {
+        padding: 0;
+        border-bottom: none;
+        height: 100%;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        position: relative; /* For absolute positioning of icon */
+        z-index: 20; /* Keep header clickable */
+    }
+
+    #ai-icon-bubble {
+        color: #06b6d4;
+        font-size: 28px;
+        transition: all 0.4s;
+        z-index: 10;
+        position: relative;
+    }
+
+    #chat-interface.open #ai-icon-bubble {
+        display: none;
+    }
+    /* Ensure the standard header content is displayed when open */
+    #chat-interface.open #expanded-view {
+        position: static;
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+    }
+    #chat-interface.open .chat-header {
+        background: #0f172a;
+        border-bottom: 1px solid #1f2937;
+        height: auto;
+        padding: 12px;
+        border-radius: 12px 12px 0 0;
+    }
+
+    /* Standard Chat Styles */
+    .chat-message { margin-bottom: 8px; padding: 6px 10px; border-radius: 8px; max-width: 85%; }
+    .user-message { background-color: #3b82f6; color: white; margin-left: auto; }
+    .ai-message { background-color: #1f2937; color: #e6eef6; border: 1px solid #334155; }
+    .chat-input-container { padding: 10px; display: flex; gap: 5px; border-top: 1px solid #1f2937; flex-shrink: 0; }
+    .chat-input { width: 100%; padding: 8px; background: #0f172a; border: 1px solid #334155; border-radius: 8px; color: white; }
+    .chat-send-btn { background: #34d399; color: #030712; padding: 8px 12px; border-radius: 8px; font-weight: 600; transition: background-color 0.2s; }
+  </style>
+</head>
+<body class="text-white flex flex-col items-center min-h-screen p-4">
+  <canvas id="matrix-bg"></canvas>
+
+  <!-- ALERT BANNER (Code 1 style) -->
+  <div id="alert-banner" class="hidden w-full max-w-7xl p-4 mb-4 text-center text-white bg-red-800/80 backdrop-blur-sm rounded-lg shadow-lg border border-red-600">
+    <h2 id="alert-title" class="text-3xl font-bold animate-pulse text-yellow-300 min-h-[48px]"></h2>
+    <p id="alert-subtitle" class="text-red-300">System Integrity is compromised. Immediate action is required.</p>
+  </div>
+ 
+  <div id="main-container" class="w-full max-w-7xl mx-auto glass p-5 transition-all duration-500">
+    <header class="flex flex-col md:flex-row justify-between items-center gap-4 mb-4">
+      <div>
+        <h1 id="main-title" class="text-4xl font-bold text-cyan-300 min-h-[48px]"></h1>
+        <p class="small-muted">The Shield 2.0 — Predictive, Regenerative & Energy-Aware Self-Healing Fabric</p>
+      </div>
+      <div class="ml-2 text-sm text-right">
+        <div class="small-muted">Energy Use</div>
+        <div class="meter w-56"><div id="threatMeter" class="meter-fill" style="width:4%"></div></div>
+        <div class="small-muted mt-1">Current: <span id="energy-usage">0.0W</span></div>
+      </div>
+    </header>
+
+    <!-- STATUS ROW (Code 1 Style - Prominent Dashboard Metrics) -->
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-4 text-center mb-6">
+        <div class="bg-gray-800 p-4 rounded-lg glow-on-hover"><p class="text-sm text-gray-500">Network Status</p><p id="system-status" class="text-2xl font-bold text-green-400">STABLE</p></div>
+        <div class="bg-gray-800 p-4 rounded-lg glow-on-hover"><p class="text-sm text-gray-500">Server Process</p><p id="server-process-status" class="text-2xl font-bold text-green-400">RUNNING</p></div>
+        <div class="bg-gray-800 p-4 rounded-lg glow-on-hover"><p class="text-sm text-gray-500">Firewall</p><p id="firewall-status" class="text-2xl font-bold text-gray-400">INACTIVE</p></div>
+        <div class="bg-gray-800 p-4 rounded-lg glow-on-hover"><p class="text-sm text-gray-500">Tasks</p><p id="task-counter-display" class="text-2xl font-bold text-white">0</p></div>
+        <div class="bg-gray-800 p-4 rounded-lg glow-on-hover"><p class="text-sm text-gray-500">Threats Blocked</p><p id="threat-counter-display" class="text-2xl font-bold text-white">0</p></div>
+    </div>
+    <!-- End STATUS ROW -->
+
+    <div class="grid grid-cols-1 lg:grid-cols-[1.7fr_2.3fr] gap-6">
+      <!-- Left: Controls & metrics -->
+      <section class="lg:col-span-1 glass p-6 glow-on-hover" style="min-width:1250px; min-height:520px;">
+        <h3 class="font-semibold text-cyan-300 mb-2">Controls & Playbooks</h3>
+       
+        <!-- RESILIENCE & PREDICTIVE METRICS (Code 2 style - shifted from header) -->
+        <div class="mb-6 border-b border-gray-700 pb-4">
+            <h4 class="small-muted font-semibold text-cyan-400 mb-2">Predictive & Resilience</h4>
+            <div class="flex gap-4 items-center justify-between">
+                <div class="text-center">
+                    <div class="small-muted">Resilience Index</div>
+                    <div id="resilience-gauge" class="gauge" style="--g:40%">
+                        <div class="gauge-inner">
+                            <div id="resilienceIndex" style="font-size:18px;font-weight:700">--%</div>
+                            <div class="small-muted">R.I.</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="text-sm w-1/2">
+                    <div class="small-muted">Threat Probability</div>
+                    <div class="meter w-full"><div id="threatMeter" class="meter-fill" style="width:4%"></div></div>
+                   
+                    <!-- NEW: System Mode Switch -->
+                    <div class="mt-4">
+                        <label for="system-mode" class="small-muted block mb-1">System Mode</label>
+                        <select id="system-mode" class="w-full p-2 rounded bg-gray-700 border border-gray-600 text-white focus:ring-cyan-500 focus:border-cyan-500">
+                            <option value="autonomous">Autonomous (Auto-Attack ON)</option>
+                            <option value="manual">Manual (Auto-Attack OFF)</option>
+                        </select>
+                    </div>
+
+                    <div class="mt-4">
+                        <label class="small-muted">Attack Intensity</label>
+                        <input id="attack-intensity" type="range" min="1" max="10" value="5" class="w-full" />
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- End Code 2 Metrics -->
+
+        <div class="flex flex-col gap-2 mb-3">
+            <h4 class="small-muted mb-1 text-cyan-400">Software & Network Faults</h4>
+            <div class="flex gap-2">
+                <button id="ddos-btn" class="glow-on-hover w-1/2 bg-yellow-600 hover:bg-yellow-700 px-3 py-2 rounded font-semibold transition-colors">Initiate DDoS Attack</button>
+                <button id="malware-btn" class="glow-on-hover w-1/2 bg-purple-600 hover:bg-purple-700 px-3 py-2 rounded font-semibold transition-colors">Inject Malware</button>
+            </div>
+            <button id="isolate-service-btn" class="glow-on-hover bg-pink-600 hover:bg-pink-700 px-3 py-2 rounded font-semibold transition-colors">Force Service Isolation Fault (DB)</button>
+        </div>
+
+        <!-- NEW: Advanced Hardware Faults -->
+        <div class="flex flex-col gap-2 mb-3 mt-4 border-t border-gray-700 pt-4">
+            <h4 class="small-muted mb-1 text-cyan-400">Advanced Hardware Faults</h4>
+            <button id="induce-fault-btn" class="glow-on-hover bg-red-600 hover:bg-red-700 px-3 py-2 rounded font-semibold transition-colors">Induce Logic Block Fault (BIST)</button>
+            <button id="induce-route-fault-btn" class="glow-on-hover bg-orange-600 hover:bg-orange-700 px-3 py-2 rounded font-semibold transition-colors">Induce Routing Path Fault</button>
+            <button id="induce-sensor-fault-btn" class="glow-on-hover bg-indigo-600 hover:bg-indigo-700 px-3 py-2 rounded font-semibold transition-colors">Fail On-Chip Sensor (Watchdog)</button>
+        </div>
+        <!-- END NEW ADVANCED HARDWARE FAULTS -->
+
+        <!-- NEW: Recovery Strategy Selector -->
+        <div class="mb-4">
+            <label for="recovery-strategy" class="small-muted block mb-1">Recovery Strategy</label>
+            <select id="recovery-strategy" class="w-full p-2 rounded bg-gray-700 border border-gray-600 text-white focus:ring-cyan-500 focus:border-cyan-500">
+                <option value="AUTO_ENERGY_EFFICIENT">Auto (Energy Efficient)</option>
+                <option value="FAST_MAX_PERFORMANCE">Fast (Max Performance)</option>
+                <option value="BIO_REGEN_ONLY">Bio-Regeneration Only</option>
+            </select>
+        </div>
+
+        <!-- NEW: Log Filter Dropbox -->
+        <div class="mb-6">
+            <label for="log-filter" class="small-muted block mb-1">System Log Filter</label>
+            <select id="log-filter" class="w-full p-2 rounded bg-gray-700 border border-gray-600 text-white focus:ring-cyan-500 focus:border-cyan-500">
+                <option value="all">All Events</option>
+                <option value="danger">Danger & Alerts</option>
+                <option value="success">Success & Recovery</option>
+                <option value="hw">Hardware Events</option>
+                <option value="ai">AI & Predictive</option>
+                <option value="info">Info</option>
+                <option value="warning">Warning</option>
+            </select>
+        </div>
+
+        <!-- LIVE SERVICES STATUS (From Code 1 - Enhanced) -->
+        <div class="glass p-4 my-4 glow-on-hover">
+            <h3 class="text-md font-semibold text-cyan-400 border-b border-gray-700 pb-2 mb-2">Live Services Status (Advanced Metrics)</h3>
+            <div id="services-grid" class="grid grid-cols-2 gap-3">
+                <!-- Service blocks generated by JS -->
+            </div>
+        </div>
+
+        <div class="mb-3">
+          <h4 class="small-muted">Threat Assessment Center</h4>
+          <button id="check-threat-status-btn" class="glow-on-hover w-full bg-cyan-500 hover:bg-cyan-600 px-3 py-2 rounded font-semibold transition-colors flex items-center justify-center">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd" /></svg>
+              Check Threat Status
+          </button>
+          <div id="threat-check-result" class="mt-2 p-2 rounded-lg text-center font-bold text-sm" style="min-height: 40px;">
+              <span id="threat-check-message">System Status Unknown.</span>
+          </div>
+          <div class="flex gap-2 mt-2">
+            <button id="export-history" class="glow-on-hover w-full bg-gray-700 hover:bg-gray-600 px-3 py-2 rounded transition-colors">Export History</button>
+          </div>
+        </div>
+
+        <div class="mt-4">
+          <h4 class="small-muted">Metrics</h4>
+          <table>
+            <tbody>
+              <tr><td class="small-muted">Tasks</td><td id="task-counter">0</td></tr>
+              <tr><td class="small-muted">Threats Blocked</td><td id="threat-counter">0</td></tr>
+              <tr><td class="small-muted">Faults Detected</td><td id="fault-counter">0</td></tr>
+              <tr><td class="small-muted">Energy (last)</td><td id="energy-last">0.0W</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Center: FPGA + charts -->
+      <section class="lg:col-span-2 glass p-4 glow-on-hover">
+        <div class="grid grid-cols-1 lg:grid-cols-[2.2fr_1fr] gap-4">
+          <div class="lg:col-span-2">
+            <h3 class="font-semibold text-cyan-300 mb-2">Resilient Hardware Fabric (Bio-Inspired Regeneration)</h3>
+            <div id="fpga-grid" class="grid" style="grid-template-columns:repeat(12,1fr);gap:8px"></div>
+            <div class="flex gap-3 mt-3">
+              <!-- Note: Induce Fault is moved to the Left Panel. Keep Activate Shield and Twin Run here. -->
+              <button id="activate-shield" class="glow-on-hover bg-cyan-500 hover:bg-cyan-600 px-3 py-2 rounded transition-colors">ACTIVATE SHIELD</button>
+              <button id="simulate-twin" class="glow-on-hover bg-indigo-600 hover:bg-indigo-700 px-3 py-2 rounded transition-colors">Run Digital Twin</button>
+            </div>
+          </div>
+
+          <div class="lg:col-span-1">
+            <h3 class="font-semibold text-cyan-300 mb-2">Digital Twin - Failure Sandbox</h3>
+            <div class="twin-sandbox glow-on-hover">
+              <div id="twin-log" style="height:160px;overflow:auto;padding:6px;font-size:13px;color:#cbd5e1"></div>
+              <div class="mt-3 small-muted">Sandbox suggests mitigation strategies & evaluates energy costs.</div>
+            </div>
+
+            <div class="mt-4">
+              <h4 class="small-muted">Energy-Aware Recovery</h4>
+              <div class="energy-meter mt-2"><div id="energyFill" class="energy-fill" style="width:0%"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+          <div class="glass p-3 glow-on-hover"><canvas id="cpu-chart" style="height:160px"></canvas></div>
+          <div class="glass p-3 glow-on-hover"><canvas id="memory-chart" style="height:160px"></canvas></div>
+          <div class="glass p-3 glow-on-hover"><canvas id="network-chart" style="height:160px"></canvas></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Logs & history -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-6">
+      <div class="glass p-4 glow-on-hover">
+        <h3 class="font-semibold text-cyan-300 mb-2">System Log</h3>
+        <div id="system-log" style="height:240px;overflow:auto;color:#cbd5e1;padding:6px"></div>
+      </div>
+      <div class="glass p-4 glow-on-hover">
+        <h3 class="font-semibold text-cyan-300 mb-2">Attack History</h3>
+        <div id="history-table-container" style="height:240px;overflow:auto;color:#cbd5e1;padding:6px"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- NEW: Toast Notification Container -->
+  <div id="notification-container"></div>
+
+  <!-- NEW: Floating Chat Interface -->
+  <div id="chat-interface">
+    <div id="chat-header" class="chat-header">
+        <!-- Collapsed Icon View (Visible when not open) -->
+        <div id="collapsed-view" class="flex items-center justify-center w-full h-full">
+            <div id="scanning-ring"></div>
+            <!-- AI Icon SVG - Updated to a more unique chip/brain blend -->
+            <svg id="ai-icon-bubble" xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 18a8 8 0 110-16 8 8 0 010 16zm-1-12h2v4h-2zm-2 2h2v2h-2zm4 0h2v2h-2zm-3-4h6v1h-6zm0 10h6v1h-6z"/>
+            </svg>
+        </div>
+       
+        <!-- Expanded Content (Visible only when open) -->
+        <div id="expanded-view" class="absolute inset-0 hidden">
+            <div class="flex justify-between items-center p-3 text-cyan-300 font-semibold border-b border-cyan-800/50 w-full h-auto">
+                <span>AI System Analyst <span class="text-xs text-green-400 ml-2">ONLINE</span></span>
+                <button id="chat-toggle-btn" class="text-white bg-gray-700/50 hover:bg-gray-600 p-1 rounded-full transition-colors">
+                    <svg id="chat-icon-open" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" /></svg>
+                    <svg id="chat-icon-close" class="hidden h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+    <div id="chat-content" class="flex-grow flex flex-col hidden">
+        <!-- NEW: Quick Queries and Reset -->
+        <div id="quick-queries" class="p-3 text-xs bg-gray-900 border-b border-gray-700 flex flex-wrap gap-2 flex-shrink-0">
+            <span class="text-gray-400 font-semibold w-full">Quick Queries:</span>
+            <button class="quick-query-btn bg-gray-700 hover:bg-gray-600 text-cyan-300 py-1 px-2 rounded">System Summary</button>
+            <button class="quick-query-btn bg-gray-700 hover:bg-gray-600 text-cyan-300 py-1 px-2 rounded">Analyze Latest Fault</button>
+            <button class="quick-query-btn bg-gray-700 hover:bg-gray-600 text-cyan-300 py-1 px-2 rounded">Suggest Next Action</button>
+            <button id="reset-chat-btn" class="quick-query-btn bg-red-800 hover:bg-red-700 text-white py-1 px-2 rounded ml-auto">Reset Chat</button>
+        </div>
+       
+        <div id="chat-display" class="modal-scroll flex-grow overflow-y-auto">
+             <div class="ai-message chat-message mt-2">Hello. I am the AI System Analyst for The Shield 2.0 platform. How may I assist with your diagnostics? Try asking "What is the status?" or "Explain the DDoS attack."</div>
+        </div>
+        <div class="chat-input-container">
+            <input type="text" id="chat-input" class="chat-input" placeholder="Ask about system status or logs...">
+            <button id="chat-send-btn" class="chat-send-btn">Send</button>
+        </div>
+    </div>
+  </div>
+
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  // Basic refs
+  const mainTitleEl = document.getElementById('main-title');
+  const systemLogEl = document.getElementById('system-log');
+  const cpuCtx = document.getElementById('cpu-chart').getContext('2d');
+  const memoryCtx = document.getElementById('memory-chart').getContext('2d');
+  const networkCtx = document.getElementById('network-chart').getContext('2d');
+  const fpgaGridEl = document.getElementById('fpga-grid');
+  const ddosBtn = document.getElementById('ddos-btn');
+  const malwareBtn = document.getElementById('malware-btn');
+  const exportBtn = document.getElementById('export-history');
+  const attackIntensityEl = document.getElementById('attack-intensity');
+  const twinLogEl = document.getElementById('twin-log');
+  const threatMeterEl = document.getElementById('threatMeter');
+  const resilienceIndexEl = document.getElementById('resilienceIndex');
+  const resilienceGauge = document.getElementById('resilience-gauge');
+  const taskCounterEl = document.getElementById('task-counter'); // Table metric
+  const threatCounterEl = document.getElementById('threat-counter'); // Table metric
+  const faultCounterEl = document.getElementById('fault-counter');
+  const energyUsageEl = document.getElementById('energy-usage');
+  const energyLastEl = document.getElementById('energy-last');
+  const energyFillEl = document.getElementById('energyFill');
+  const induceFaultBtn = document.getElementById('induce-fault-btn');
+  const activateShieldBtn = document.getElementById('activate-shield');
+  const simulateTwinBtn = document.getElementById('simulate-twin');
+  const bodyEl = document.body;
+  const mainContainer = document.getElementById('main-container');
+  const alertBanner = document.getElementById('alert-banner');
+  const alertTitle = document.getElementById('alert-title');
+  const alertSubtitle = document.getElementById('alert-subtitle');
+  const servicesGridEl = document.getElementById('services-grid');
+  const notificationContainer = document.getElementById('notification-container');
+
+  // New refs for Code 1 status bar
+  const systemStatusEl = document.getElementById('system-status');
+  const serverProcessStatusEl = document.getElementById('server-process-status');
+  const firewallStatusEl = document.getElementById('firewall-status');
+  const taskCounterDisplayEl = document.getElementById('task-counter-display');
+  const threatCounterDisplayEl = document.getElementById('threat-counter-display');
+ 
+  // NEW: Dropdown Refs
+  const logFilterEl = document.getElementById('log-filter');
+  const recoveryStrategyEl = document.getElementById('recovery-strategy');
+  const systemModeEl = document.getElementById('system-mode');
+ 
+  // NEW: Threat Check Refs
+  const checkThreatStatusBtn = document.getElementById('check-threat-status-btn');
+  const threatCheckResultEl = document.getElementById('threat-check-result');
+  const threatCheckMessageEl = document.getElementById('threat-check-message');
+
+  // NEW: Advanced Fault Buttons
+  const isolateServiceBtn = document.getElementById('isolate-service-btn');
+  const induceRouteFaultBtn = document.getElementById('induce-route-fault-btn');
+  const induceSensorFaultBtn = document.getElementById('induce-sensor-fault-btn');
+
+  // NEW: Chat Refs
+  const chatInterface = document.getElementById('chat-interface');
+  const chatHeader = document.getElementById('chat-header');
+  const chatContent = document.getElementById('chat-content');
+  const chatDisplay = document.getElementById('chat-display');
+  const chatInput = document.getElementById('chat-input');
+  const chatSendBtn = document.getElementById('chat-send-btn');
+  const expandedView = document.getElementById('expanded-view');
+  const collapsedView = document.getElementById('collapsed-view');
+  const aiIconBubble = document.getElementById('ai-icon-bubble');
+
+  const quickQueriesContainer = document.getElementById('quick-queries');
+  const resetChatBtn = document.getElementById('reset-chat-btn');
+ 
+  let chat_history = [];
+  const GEMINI_MODEL = "gemini-2.5-flash-preview-05-20";
+  const apiKey = "";
+  const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
+
+
+  // --- Chatbot Logic ---
+  function getSystemContext() {
+      const logEntries = Array.from(systemLogEl.children).slice(0, 10).map(el => el.textContent.trim()).join(' | ');
+      const activeFaults = logicBlocks.filter(b => b.status === 'faulty' || b.status === 'broken-route').map(b => `#${b.id} (${b.faultType})`).join(', ') || 'None';
+      const serviceStatuses = services.map(s => `${s.name}: ${s.status} (CPU: ${s.cpu.toFixed(1)}%, Lat: ${s.lat.toFixed(0)}ms)`).join(', ');
+     
+      return `
+        **PLATFORM STATE:**
+        - Network Status: ${currentNetworkState}
+        - Resilience Index: ${resilienceIndexEl.textContent}
+        - Threat Probability: ${threatProb.toFixed(1)}%
+        - Faults Detected: ${faultCount}
+        - Active Hardware Faults: ${activeFaults}
+        - Services Status: ${serviceStatuses}
+        - Attack Type (if active): ${currentAttackType}
+        - Recovery Strategy: ${recoveryStrategyEl.value}
+        - System Mode: ${systemModeEl.value}
+        - Latest Log Entries (last 10): ${logEntries}
+       
+        **INSTRUCTIONS:** Analyze the state and user query. If under ATTACK or if Threat Probability > 75%, suggest urgent actions like activating the Shield. If the user asks for 'Summary' or 'Analysis', use a clear Markdown table or list for the diagnostic results.
+      `.trim();
+  }
+
+  function appendMessage(sender, text) {
+      const messageEl = document.createElement('div');
+      messageEl.className = `chat-message ${sender}-message`;
+      // Use marked.js or similar for Markdown rendering if this were a production app. Here we just set innerHTML.
+      messageEl.innerHTML = text.replace(/\n/g, '<br>');
+      chatDisplay.appendChild(messageEl);
+      chatDisplay.scrollTop = chatDisplay.scrollHeight;
+  }
+
+  async function callGeminiAPI(userPrompt) {
+      appendMessage('user', userPrompt);
+      const loadingMessage = document.createElement('div');
+      loadingMessage.className = 'ai-message chat-message ai-loading';
+      loadingMessage.textContent = 'Analyst is processing...';
+      chatDisplay.appendChild(loadingMessage);
+      chatDisplay.scrollTop = chatDisplay.scrollHeight;
+     
+      const systemContext = getSystemContext();
+
+      // Add user message to history
+      chat_history.push({ role: "user", parts: [{ text: userPrompt }] });
+
+      const payload = {
+          contents: chat_history,
+          generationConfig: {
+              maxOutputTokens: 1024,
+          },
+          systemInstruction: {
+              parts: [{ text: `You are the AI System Analyst for 'The Shield 2.0' resilient computing platform. Your goal is to provide concise, direct analysis and actionable recommendations based on the system context provided below. Always respond using Markdown headings, lists, or tables for clear diagnostics. If the user asks for a 'Summary' or 'Analysis', use a Markdown table if possible.\n\n**CURRENT SYSTEM CONTEXT:**\n${systemContext}` }]
+          },
+      };
+
+      try {
+          let response = await fetch(apiUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+          });
+
+          if (!response.ok) {
+              throw new Error(`HTTP error! status: ${response.status}`);
+          }
+
+          const result = await response.json();
+          const text = result.candidates?.[0]?.content?.parts?.[0]?.text || "Error: Could not retrieve analysis.";
+         
+          // Add AI response to history
+          chat_history.push({ role: "model", parts: [{ text: text }] });
+
+          loadingMessage.remove();
+          appendMessage('ai', text);
+
+      } catch (error) {
+          console.error("Gemini API Error:", error);
+          loadingMessage.remove();
+          appendMessage('ai', `Analysis Failed: API connection error or rate limit reached. ${error.message}`);
+      }
+  }
+
+  function handleChatInput() {
+      const prompt = chatInput.value.trim();
+      if (!prompt) return;
+
+      chatInput.value = '';
+      callGeminiAPI(prompt);
+  }
+ 
+  // Attach event listeners for chat
+  chatSendBtn.addEventListener('click', handleChatInput);
+  chatInput.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') {
+          handleChatInput();
+      }
+  });
+ 
+  // Handle Quick Queries
+  quickQueriesContainer.addEventListener('click', (e) => {
+    if (e.target.classList.contains('quick-query-btn') && e.target.id !== 'reset-chat-btn') {
+        chatInput.value = e.target.textContent;
+        handleChatInput();
+    }
+  });
+
+  // Reset Chat Function
+  resetChatBtn.addEventListener('click', () => {
+      chat_history = [];
+      chatDisplay.innerHTML = '<div class="ai-message chat-message mt-2">Chat history cleared. I am the AI System Analyst for The Shield 2.0 platform. How may I assist with your diagnostics? Try asking "What is the status?" or "Explain the DDoS attack."</div>';
+      showNotification('Chat history reset and context cleared.', 'info');
+  });
+
+
+  // Chat toggle functionality
+  chatHeader.addEventListener('click', () => {
+      const is_open = chatInterface.classList.toggle('open');
+     
+      if (is_open) {
+        // OPEN STATE: Hide icon, show full header and content
+        expandedView.classList.remove('hidden');
+        collapsedView.classList.add('hidden');
+        chatContent.classList.remove('hidden');
+        setTimeout(() => chatDisplay.scrollTop = chatDisplay.scrollHeight, 400);
+
+      } else {
+        // CLOSED STATE: Show icon, hide full header and content
+        expandedView.classList.add('hidden');
+        collapsedView.classList.remove('hidden');
+        chatContent.classList.add('hidden');
+      }
+  });
+ 
+  // Set initial state of the toggle icons
+  // chatIconClose and chatIconOpen are inside expandedView now, so they're hidden by default
+  // We only rely on CSS to display the bubble initially.
+
+
+  // --- Typewriter effect from Code 1 ---
+  function typeEffect(element, text, speed) {
+      let i = 0; element.innerHTML = "";
+      (function type(){
+        if(i < text.length){ element.innerHTML += text.charAt(i++); setTimeout(type, speed); }
+      })();
+  }
+  typeEffect(mainTitleEl, 'The Shield 2.0', 100);
+
+  // --- NEW: Toast Notification Function ---
+  function showNotification(message, type = 'info', duration = 3000) {
+      const toast = document.createElement('div');
+      toast.className = `toast toast-${type}`;
+      toast.textContent = message;
+     
+      notificationContainer.prepend(toast);
+     
+      void toast.offsetWidth;
+      toast.classList.add('show');
+
+      setTimeout(() => {
+          toast.classList.remove('show');
+          setTimeout(() => {
+              toast.remove();
+          }, 500);
+      }, duration);
+  }
+
+
+  // --- STATE ---
+  const GRID_COLS = 12;
+  const GRID_ROWS = 6;
+  const GRID_SIZE = GRID_COLS * GRID_ROWS;
+  const SPARE_BLOCKS = 8;
+  let logicBlocks = [];
+  let faultCount = 0;
+  let taskCount = 0, threatCount = 0;
+  let attackHistory = [];
+  let currentAttack = null;
+  let currentNetworkState = 'STABLE'; // STABLE, ATTACK, HEALING, HEALED
+  let currentAttackType = 'DDoS';
+  let chartDataPoints = 30;
+  let alarmSound;
+  let automaticAttackTimeout;
+
+  // --- Services Data (From Code 1 - Enhanced) ---
+  const services = [
+    { id: 'auth-service', name: 'Auth Service', status: 'HEALTHY', cpu: 41.0, mem: 78.4, lat: 50, loss: 0.1 },
+    { id: 'db-connector', name: 'DB Connector', status: 'HEALTHY', cpu: 52.5, mem: 77.8, lat: 60, loss: 0.2 },
+    { id: 'api-gateway', name: 'API Gateway', status: 'HEALTHY', cpu: 5.1, mem: 95.4, lat: 30, loss: 0.05 },
+    { id: 'cache-service', name: 'Cache Service', status: 'HEALTHY', cpu: 10.6, mem: 26.3, lat: 20, loss: 0.01 },
+    { id: 'logging', name: 'Logging', status: 'HEALTHY', cpu: 7.5, mem: 19.5, lat: 10, loss: 0.03 },
+    { id: 'load-balancer', name: 'Load Balancer', status: 'HEALTHY', cpu: 5.9, mem: 13.0, lat: 5, loss: 0.01 },
+    { id: 'task-worker-1', name: 'Task Worker 1', status: 'HEALTHY', cpu: 5.6, mem: 33.2, lat: 45, loss: 0.15 },
+    { id: 'task-worker-2', name: 'Task Worker 2', status: 'HEALTHY', cpu: 5.1, mem: 18.7, lat: 40, loss: 0.1 }
+  ];
+  const statusClasses = { HEALTHY: 'status-healthy', RECOVERING: 'status-recovering', CRITICAL: 'status-critical' };
+
+  function initializeServices() {
+      let html = ''; services.forEach(service => {
+          html += `<div id="${service.id}" class="service-block p-3 rounded-lg"><p class="font-semibold text-white">${service.name}</p><p class="text-sm text-gray-300">Status: <span id="${service.id}-status" class="font-bold">${service.status}</span></p><p id="${service.id}-metrics" class="text-xs text-gray-400">CPU: ${service.cpu.toFixed(1)}% | Lat: ${service.lat.toFixed(0)}ms | Loss: ${service.loss.toFixed(2)}%</p></div>`;
+      });
+      servicesGridEl.innerHTML = html; updateServiceDisplay();
+  }
+  function updateServicesData() {
+      const isAttacking = currentNetworkState === 'ATTACK';
+      services.forEach(service => {
+          let cpuChange = (Math.random() - 0.5) * 5; let memChange = (Math.random() - 0.5) * 4;
+          service.cpu = Math.max(5, Math.min(98, service.cpu + cpuChange)); service.mem = Math.max(10, Math.min(98, service.mem + memChange));
+         
+          if(isAttacking || service.status === 'CRITICAL') {
+              // Increased stress on service metrics
+              service.lat = Math.min(500, service.lat * (1.1 + Math.random() * 0.5));
+              service.loss = Math.min(50, service.loss + Math.random() * 5);
+          } else {
+              // Normalization during stable state
+              service.lat = Math.max(5, service.lat * (0.9 + Math.random() * 0.1));
+              service.loss = Math.max(0.01, service.loss * (0.8 + Math.random() * 0.1));
+          }
+
+          // State change logic
+          if (service.status === 'HEALTHY' && (service.cpu > 85 || service.mem > 90 || service.loss > 10)) { service.status = 'RECOVERING'; }
+          else if (service.status === 'RECOVERING' && service.cpu < 50 && service.mem < 60 && service.loss < 5) { service.status = 'HEALTHY'; }
+          if (service.status === 'HEALTHY' && Math.random() < 0.01) { service.status = 'RECOVERING'; }
+      });
+  }
+  function updateServiceDisplay() {
+        services.forEach(service => {
+          const blockEl = document.getElementById(service.id); const statusEl = document.getElementById(`${service.id}-status`); const metricsEl = document.getElementById(`${service.id}-metrics`);
+          if (blockEl && statusEl && metricsEl) {
+              statusEl.textContent = service.status;
+              metricsEl.textContent = `CPU: ${service.cpu.toFixed(1)}% | Lat: ${service.lat.toFixed(0)}ms | Loss: ${service.loss.toFixed(2)}%`;
+              blockEl.classList.remove(...Object.values(statusClasses));
+              blockEl.classList.add(statusClasses[service.status]);
+          }
+        });
+  }
+ 
+  // --- Charts ---
+  function createChart(ctx, label) {
+    return new Chart(ctx, {
+      type: 'line',
+      data: { labels: Array(chartDataPoints).fill(''), datasets: [{label, data: Array(chartDataPoints).fill(0), borderColor:'#60a5fa', backgroundColor:'#60a5fa22', fill:true, tension:0.3, pointRadius:0}] },
+      options: { responsive:true, maintainAspectRatio:false, scales:{ y:{beginAtZero:true, max:110, ticks:{color:'#9ca3af'}}, x:{ticks:{display:false}} }, plugins:{legend:{labels:{color:'#cbd5e1'}}} }
+    });
+  }
+  const cpuChart = createChart(cpuCtx,'CPU (%)');
+  const memoryChart = createChart(memoryCtx,'Memory (%)');
+  const networkChart = createChart(networkCtx,'Network (%)');
+
+  function updateChart(chart, val) {
+    chart.data.labels.shift(); chart.data.labels.push('');
+    chart.data.datasets[0].data.shift(); chart.data.datasets[0].data.push(Number(val.toFixed(2)));
+    chart.update('none');
+  }
+
+  // --- Matrix background (Code 1 Style - brighter) ---
+  function initializeMatrixBackground() {
+    const canvas = document.getElementById('matrix-bg'); if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    let chars = 'अआइकसटमयरजदबपयइउएओ'; // Hindi Latin characters for matrix (keeping as Latin per instructions)
+    const fontSize = 14;
+    let setup = ()=>{ canvas.width = innerWidth; canvas.height = innerHeight; const cols = Math.floor(canvas.width/fontSize); const drops = Array(cols).fill(1);
+      const intervalId = setInterval(()=>{
+        ctx.fillStyle = 'rgba(3,7,18,0.06)';
+        ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.fillStyle='#0f0'; // Code 1 Bright Green
+        ctx.font = `${fontSize}px monospace`;
+        for(let i=0;i<drops.length;i++){
+          const text = chars.charAt(Math.floor(Math.random()*chars.length));
+          ctx.fillText(text, i * fontSize, drops[i] * fontSize); // Hindi Latin characters in the Matrix background
+          if(drops[i]*fontSize>canvas.height && Math.random()>0.975) drops[i]=0;
+          drops[i]++;
+        }
+      },60);
+      return intervalId;
+    }
+    let id = setup();
+    addEventListener('resize', ()=>{ clearInterval(id); id = setup(); });
+  }
+
+  // --- Logger (Modified for Filtering) ---
+  function logEvent(message, level='info') {
+    const colors = {info:'#94a3b8',warning:'#f59e0b',danger:'#fb7185',success:'#60a5fa',ai:'#a78bfa',twin:'#93c5fd',heal:'#34d399',hw:'#f87171',security:'#f97316',energy:'#fbbf24'};
+    const el = document.createElement('div');
+    const ts = new Date().toLocaleTimeString();
+    el.innerHTML = `<span style="color:#94a3b8;font-family:monospace">${ts}</span> &nbsp; <span style="color:${colors[level]||'#cbd5e1'}">${message}</span>`;
+   
+    // Add data attribute for filtering
+    el.setAttribute('data-level', level);
+   
+    // Always add to DOM (prepend)
+    systemLogEl.prepend(el);
+
+    // Apply visibility based on current filter
+    if(logFilterEl.value !== 'all' && logFilterEl.value !== level) {
+        el.style.display = 'none';
+    } else {
+        el.style.display = 'block';
+    }
+
+    if(systemLogEl.children.length>300) systemLogEl.lastChild.remove();
+  }
+
+  // NEW: Function to re-render log based on filter
+  function applyLogFilter() {
+      const filter = logFilterEl.value;
+      const logs = systemLogEl.querySelectorAll('div[data-level]');
+      logs.forEach(log => {
+          const level = log.getAttribute('data-level');
+          if (filter === 'all' || level === filter) {
+              log.style.display = 'block';
+          } else {
+              log.style.display = 'none';
+          }
+      });
+  }
+
+  // --- Function to Schedule Next Attack (from Code 1) ---
+  function scheduleNextAttack() {
+      clearTimeout(automaticAttackTimeout);
+     
+      if (systemModeEl.value !== 'autonomous') { // Check mode here
+        logEvent(`System in Manual Mode. Automatic attack scheduling paused.`, 'warning');
+        return;
+      }
+     
+      const delay = Math.random() * 20000 + 25000;
+      logEvent(`Network scan active. Next deep scan in ~${Math.round(delay/1000)}s.`, 'info');
+      automaticAttackTimeout = setTimeout(() => {
+          const autoIntensity = Math.floor(Math.random() * 6) + 5;
+          currentAttackType = Math.random() > 0.5 ? 'DDoS' : 'Malware';
+          startAttack(currentAttackType, autoIntensity);
+      }, delay);
+  }
+ 
+  // --- Core Server Process (From Code 1 for status panel) ---
+  function startServerProcess() {
+      setInterval(() => {
+          if(currentNetworkState !== 'ATTACK') {
+              taskCount++;
+              taskCounterDisplayEl.textContent = taskCount;
+              taskCounterEl.textContent = taskCount;
+          }
+          if(currentNetworkState === 'HEALED') {
+              let blocked = Math.floor(Math.random() * 5);
+              threatCount += blocked;
+              threatCounterDisplayEl.textContent = threatCount;
+              threatCounterEl.textContent = threatCount;
+              if (blocked > 0) logEvent(`${blocked} malicious packets blocked by firewall.`, 'info');
+          }
+          serverProcessStatusEl.textContent = 'RUNNING';
+          serverProcessStatusEl.classList.remove('text-red-500', 'text-yellow-400');
+          serverProcessStatusEl.classList.add('text-green-400');
+      }, 1500);
+  }
+
+
+  // --- Hardware grid init ---
+  function initializeHardwareGrid(){
+    fpgaGridEl.innerHTML=''; logicBlocks=[]; let sparesLeft = SPARE_BLOCKS;
+    for(let i=0;i<GRID_SIZE;i++){
+      const block = document.createElement('div');
+      block.id = `block-${i}`;
+      block.dataset.id = i;
+      block.className = 'logic-block healthy';
+      block.innerText = i;
+      fpgaGridEl.appendChild(block);
+      // Added faultType to meta for better diagnosis
+      const meta = {id:i,el:block,status:'healthy',errors:0,usage:Math.random()*10+10, faultType: null};
+      logicBlocks.push(meta);
+      block.addEventListener('click', ()=>inspectBlock(meta));
+      if(sparesLeft>0 && Math.random()>0.92){ meta.status='spare'; sparesLeft--; block.className='logic-block spare'; }
+    }
+    while(logicBlocks.filter(b=>b.status==='spare').length < SPARE_BLOCKS) {
+      const h = logicBlocks.find(b=>b.status==='healthy'); if(!h) break; h.status='spare'; h.el.className='logic-block spare';
+    }
+    updateBlockCounts();
+  }
+
+  function inspectBlock(meta){
+    logEvent(`Inspecting block #${meta.id} — status: ${meta.status}. Fault Type: ${meta.faultType || 'None'}`, 'hw');
+    if(meta.status==='faulty' || meta.status==='broken-route') {
+      showNotification(`Fault detected in Block #${meta.id}. Type: ${meta.faultType}.`, 'warning', 3000);
+      bioInspiredHeal(meta.id);
+    }
+  }
+
+  function renderHardwareGrid(){
+    logicBlocks.forEach(b=>{
+      b.el.className = `logic-block ${b.status}`;
+      b.el.title = `Block #${b.id}\nStatus: ${b.status}\nFault Type: ${b.faultType || 'None'}\nUsage: ${b.usage.toFixed(1)}%`;
+      if(b.status==='active') b.el.innerHTML = `<span style="font-size:11px">${b.id}</span>`;
+    });
+  }
+
+  function updateBlockCounts(){
+    const active = logicBlocks.filter(b=>b.status==='healthy' || b.status==='active').length;
+    const spare = logicBlocks.filter(b=>b.status==='spare').length;
+    faultCounterEl.textContent = faultCount;
+  }
+ 
+  // --- NEW: Force Service Isolation Fault ---
+  isolateServiceBtn.addEventListener('click', () => {
+      const targetService = services.find(s => s.id === 'db-connector');
+      if (currentNetworkState === 'ATTACK' || targetService.status === 'CRITICAL') {
+          showNotification('Service is already compromised or system is under attack.', 'warning');
+          return;
+      }
+
+      targetService.status = 'CRITICAL';
+      targetService.cpu = 99;
+      targetService.mem = 99;
+      targetService.lat = 999;
+      targetService.loss = 50;
+      updateServiceDisplay();
+      logEvent(`CRITICAL FAULT: DB Connector failure detected (Watchdog Timer failure)`, 'danger');
+      showNotification('DB Connector CRITICAL FAILURE. Initiating Software Self-Healing.', 'danger', 4000);
+     
+      // Simulate Service Recovery (Software Self-Heal)
+      setTimeout(() => {
+          targetService.status = 'HEALTHY';
+          targetService.cpu = 5;
+          targetService.mem = 15;
+          targetService.lat = 10;
+          targetService.loss = 0.5;
+          updateServiceDisplay();
+          logEvent(`DB Connector Service successfully re-launched and isolated.`, 'success');
+      }, 5000);
+  });
+  // --- END NEW SERVICE ISOLATION FAULT ---
+
+
+  // --- Induce fault + reconfig (Logic Block) ---
+  function induceHardwareFault(faultType = 'Logic Block Failure') {
+    if (currentNetworkState === 'ATTACK' || currentNetworkState === 'HEALING') {
+        showNotification('Cannot induce fault during active attack or healing.', 'warning');
+        return;
+    }
+    const healthy = logicBlocks.filter(b=>b.status==='healthy');
+    if(healthy.length===0){ logEvent('No healthy blocks left — catastrophic failure', 'danger'); showNotification('Catastrophic Failure! No healthy blocks left.', 'warning'); return; }
+   
+    const target = healthy[Math.floor(Math.random()*healthy.length)];
+    target.status=(faultType === 'Routing Path Failure' ? 'broken-route' : 'faulty');
+    target.faultType = faultType;
+    target.errors = (target.errors||0)+1;
+    faultCount++;
+   
+    logEvent(`Hardware Fault: ${faultType} detected in block #${target.id}`, 'danger');
+    showNotification(`${faultType} Induced in Block #${target.id}.`, 'warning');
+    updateBlockCounts();
+    updateHardwareState('FAULT_DETECTED', target.id, target);
+  }
+ 
+  // --- NEW: Induce Routing Path Fault ---
+  induceRouteFaultBtn.addEventListener('click', () => {
+    induceHardwareFault('Routing Path Failure');
+  });
+
+  // --- NEW: Fail On-Chip Sensor (Watchdog) ---
+  induceSensorFaultBtn.addEventListener('click', () => {
+      // This fault affects diagnostics, not a primary logic block, but requires reconfig
+      const targetService = services.find(s => s.id === 'logging'); // Affect a diagnostic service
+      if (targetService.status === 'CRITICAL') {
+          showNotification('Watchdog sensor is already down.', 'warning');
+          return;
+      }
+      targetService.status = 'CRITICAL';
+      targetService.cpu = 90;
+      updateServiceDisplay();
+
+      logEvent('DIAGNOSTIC FAULT: On-chip sensor (Watchdog) failed! System relying on redundant comparators.', 'danger');
+      showNotification('Watchdog sensor failure. Core diagnostics compromised.', 'danger', 4000);
+
+      // Simulate recovery using redundant logic (Comparator/Error Checkers)
+      setTimeout(() => {
+          targetService.status = 'HEALTHY';
+          targetService.cpu = 7.5;
+          updateServiceDisplay();
+          logEvent('Redundant Comparator Logic bypassed Watchdog failure. Diagnostics Restored.', 'success');
+      }, 6000);
+  });
+
+  // --- Hardware state machine (simple) ---
+  function updateHardwareState(state, faultId, faultBlock){
+    switch(state){
+      case 'FAULT_DETECTED':
+        setTimeout(()=>{ updateHardwareState('RECONFIGURING', faultId, faultBlock); }, 800);
+        break;
+      case 'RECONFIGURING':
+        logEvent('Partial reconfiguration of hardware fabric initiated', 'hw');
+        const suggestion = digitalTwinSuggest(faultId);
+        secureHeal(()=>performReconfiguration(faultId, suggestion, faultBlock));
+        break;
+      case 'OPERATIONAL':
+        logEvent('Hardware operational', 'info');
+        updateBlockCounts();
+        break;
+    }
+  }
+
+  // --- Secure heal protocol (simulated verification) ---
+  function secureHeal(action){
+    logEvent('H.S.H.P: Verifying healing signature...', 'security');
+    setTimeout(()=>{
+      const ok = Math.random() > 0.03;
+      if(ok){
+        logEvent('H.S.H.P: Signature validated ✅', 'security');
+        action();
+      } else {
+        logEvent('H.S.H.P: Signature mismatch! Healing aborted.', 'danger');
+        showNotification('Healing Aborted: Security Signature Mismatch!', 'warning', 4000);
+      }
+    }, 900);
+  }
+
+  // --- perform reconfiguration with Energy-Aware Recovery ---
+  function performReconfiguration(faultId, suggestion, faultBlock){
+    if(!suggestion) { logEvent('No suggestion available — fallback', 'warning'); suggestion = {type:'spare',idx:null,energy:5}; }
+    logEvent(`Recovery plan chosen: ${suggestion.type} (Energy: ${suggestion.energy.toFixed(2)}W)`, 'energy');
+    energyUsageEl.textContent = `${suggestion.energy.toFixed(2)}W`;
+    energyLastEl.textContent = `${suggestion.energy.toFixed(2)}W`;
+    energyFillEl.style.width = `${Math.min(100,(suggestion.energy/10)*100)}%`;
+
+    if(suggestion.type==='spare'){
+      const spare = suggestion.idx !== null ? logicBlocks.find(b=>b.id===suggestion.idx) : logicBlocks.find(b=>b.status==='spare');
+      if(spare){
+        spare.status='active'; spare.el.className='logic-block active';
+       
+        // Reset the faulty block
+        if(faultBlock){
+            faultBlock.status='healthy';
+            faultBlock.el.className='logic-block healthy';
+            faultBlock.errors = Math.max(0,faultBlock.errors-1);
+            faultBlock.faultType = null; // Clear fault type
+        }
+
+        const recoveryMessage = faultBlock.faultType === 'Routing Path Failure'
+            ? `Bypassed broken routing path via alternate path. Rerouted computation to spare block #${spare.id}.`
+            : `Rerouted to spare block #${spare.id}. System recovered.`;
+       
+        logEvent(recoveryMessage, 'success');
+        showNotification(`Reroute Successful to Block #${spare.id}.`, 'success');
+      } else {
+        logEvent('No spare available — attempting bio-regeneration', 'warning');
+        bioInspiredHeal(faultId);
+      }
+    } else if(suggestion.type==='bio'){
+      bioInspiredHeal(faultId, suggestion);
+    }
+    faultCount = Math.max(0, faultCount-1);
+    updateBlockCounts();
+    attackHistory.unshift({startTime:new Date(),type:'AUTOMATED-RECOVERY',duration: (Math.random()*4).toFixed(2),peakNetwork:0,peakCpu:0,peakMemory:0});
+    renderHistory();
+    updateResilienceIndex();
+  }
+
+  // --- Bio-Inspired Regeneration ---
+  function bioInspiredHeal(blockId){
+    logEvent(`Initiating regenerative collaboration around block #${blockId}`, 'heal');
+    const neighbors = getNeighbors(blockId, 2).slice(0,3);
+    neighbors.forEach(nid=>{
+      const nb = logicBlocks.find(b=>b.id===nid);
+      if(nb){ nb.el.classList.add('bio-healing'); setTimeout(()=>nb.el.classList.remove('bio-healing'), 2500); }
+    });
+    setTimeout(()=> {
+      const target = logicBlocks.find(b=>b.id===blockId);
+      if(target){
+        target.status='healthy';
+        target.el.className='logic-block healthy';
+        target.faultType = null; // Clear fault type
+        logEvent(`Block #${blockId} regenerated via collaborative regeneration`, 'success');
+      }
+      updateBlockCounts();
+    }, 2600);
+  }
+
+  function getNeighbors(id, radius=1){
+    const col = id % GRID_COLS, row = Math.floor(id/GRID_COLS);
+    const out = [];
+    for(let r=Math.max(0,row-radius); r<=Math.min(GRID_ROWS-1,row+radius); r++){
+      for(let c=Math.max(0,col-radius); c<=Math.min(GRID_COLS-1,col+radius); c++){
+        const idx = r*GRID_COLS + c;
+        if(idx!==id) out.push(idx);
+      }
+    }
+    return out;
+  }
+
+  // --- Digital Twin (Failure Sandbox) ---
+  function digitalTwinSuggest(faultId){
+    logTwin(`Sandbox: Running failure model for block #${faultId}...`);
+   
+    let spareCost, bioCost;
+
+    // Determine costs based on selected recovery strategy
+    const strategy = recoveryStrategyEl.value;
+    if (strategy === 'FAST_MAX_PERFORMANCE') {
+        spareCost = Math.random() * 0.5 + 0.5;
+        bioCost = Math.random() * 4 + 3;      
+    } else if (strategy === 'BIO_REGEN_ONLY') {
+        spareCost = Number.POSITIVE_INFINITY;
+        bioCost = Math.random() * 2 + 1;
+    } else { // AUTO_ENERGY_EFFICIENT (Default/balanced)
+        spareCost = Math.random()*2 + 0.8;
+        bioCost = Math.random()*3 + 1.8;
+    }
+
+    const spare = logicBlocks.find(b=>b.status==='spare');
+    const chosen = spare && spareCost <= bioCost ? {type:'spare', idx: spare.id, energy:spareCost} : {type:'bio', idx:null, energy:bioCost};
+
+    setTimeout(()=> logTwin(`Sandbox Suggestion: ${chosen.type.toUpperCase()} (est. ${chosen.energy.toFixed(2)}W)`), 600);
+    return chosen;
+  }
+
+  function simulateTwinCycle(){
+    logTwin('Sandbox: Running periodic resilient evaluation...');
+    const testFault = Math.floor(Math.random()*GRID_SIZE);
+    const sugg = digitalTwinSuggest(testFault);
+    logTwin(`Sandbox: Test fault @#${testFault} -> ${sugg.type} (${sugg.energy.toFixed(2)}W)`);
+  }
+
+  function logTwin(msg){
+    const el = document.createElement('div'); el.innerText = `[${new Date().toLocaleTimeString()}] ${msg}`; twinLogEl.prepend(el);
+    if(twinLogEl.children.length>200) twinLogEl.lastChild.remove();
+  }
+
+  // --- AI-Powered Predictive Pre-emption (simulated) ---
+  let threatProb = 3;
+  function runPredictor(){
+    const recentNet = networkChart.data.datasets[0].data.slice(-8);
+    const mean = recentNet.reduce((a,b)=>a+b,0)/recentNet.length || 1;
+    const variance = recentNet.reduce((a,b)=>a+Math.pow(b-mean,2),0)/recentNet.length || 1;
+    threatProb = Math.min(99, Math.round(Math.min(100, (mean*0.6 + Math.sqrt(variance)*4 + Math.random()*6))));
+    threatMeterEl.style.width = `${threatProb}%`;
+    if(threatProb > 80 && currentNetworkState === 'STABLE'){
+      logEvent('AI-Predictor: High pre-emption probability detected — preparing preventive measures', 'ai');
+    }
+    updateResilienceIndex();
+  }
+
+  // --- Resilience Index (R.I.) ---
+  function updateResilienceIndex(){
+    const availability = Math.max(80, 99 - (faultCount*2));
+    const recoveryEfficiency = Math.max(70, 95 - (attackHistory.length*0.2));
+    const predictionAccuracy = Math.max(60, 100 - Math.abs(50 - threatProb)*0.6);
+    const energyScore = Math.max(40, 100 - (Number(energyLastEl.textContent.replace('W',''))||0)*5);
+    const RI = (0.4*availability + 0.3*recoveryEfficiency + 0.2*predictionAccuracy + 0.1*energyScore).toFixed(2);
+    resilienceIndexEl.textContent = `${RI}%`;
+    const g = Math.min(100, Math.max(0, Number(RI)));
+    resilienceGauge.style.setProperty('--g', `${g}%`);
+  }
+
+  // --- Attack lifecycle (Modified for Code 1 UI/UX) ---
+  function startAttack(type, intensity=5){
+    if(currentNetworkState==='ATTACK') return;
+    currentAttackType = type; currentNetworkState='ATTACK';
+    currentAttack = {startTime:new Date(), type, intensity, peakNetwork:0, peakCpu:0, peakMemory:0};
+    logEvent(`ALERT: ${type} attack initiated (intensity ${intensity})`, 'danger');
+   
+    // --- Code 1 Visual Integrations ---
+    bodyEl.classList.add('attack-bg');
+    mainContainer.classList.add('blinking-border');
+    alertBanner.classList.remove('hidden');
+    alertTitle.textContent = ''; // Clear for typewriter effect
+    typeEffect(alertTitle, `!! WARNING: ${type.toUpperCase()} ATTACK DETECTED !!`, 50);
+    alertSubtitle.textContent = type === 'DDoS' ? 'Network saturation detected. System under heavy load.' : 'Malicious code execution detected. System integrity compromised.';
+   
+    systemStatusEl.textContent = 'UNDER ATTACK';
+    systemStatusEl.className = 'text-2xl font-bold text-red-500 animate-pulse';
+    // --- End Code 1 Visual Integrations ---
+
+    Tone.Transport.cancel(0); Tone.Transport.stop(); Tone.Transport.start();
+    startAlarm();
+   
+    const attackTicks = setInterval(()=>{
+      if(currentNetworkState!=='ATTACK'){ clearInterval(attackTicks); return; }
+      const net = Math.min(110, 80 + Math.random()*intensity*3 + intensity*2);
+      const cpu = Math.min(110, 60 + Math.random()*intensity*4);
+      const mem = Math.min(110, 50 + Math.random()*intensity*4);
+      updateChart(networkChart, net); updateChart(cpuChart, cpu); updateChart(memoryChart, mem);
+      currentAttack.peakNetwork = Math.max(currentAttack.peakNetwork, net);
+      currentAttack.peakCpu = Math.max(currentAttack.peakCpu, cpu);
+      currentAttack.peakMemory = Math.max(currentAttack.peakMemory, mem);
+    }, 900);
+  }
+
+  function stopAttackAndHeal(){
+    if(currentNetworkState!=='ATTACK') {
+        showNotification('System is not under attack.', 'info');
+        return;
+    }
+    stopAlarm();
+    currentNetworkState='HEALING';
+    logEvent('Operator: Activating Shield (manual)', 'warning');
+   
+    // --- Code 1 Visual Cleanup/Healing Start ---
+    bodyEl.classList.remove('attack-bg');
+    mainContainer.classList.remove('blinking-border');
+    alertBanner.classList.add('hidden');
+
+    systemStatusEl.textContent = 'HEALING...';
+    systemStatusEl.className = 'text-2xl font-bold text-yellow-400';
+    firewallStatusEl.textContent = 'ACTIVATING...';
+    firewallStatusEl.className = 'text-2xl font-bold text-yellow-400';
+    showNotification('Guardian Shield Activated. Mitigation in progress.', 'info', 4000);
+    // --- End Code 1 Visual Cleanup/Healing Start ---
+
+    secureHeal(()=> {
+      logEvent('Shield: Automated mitigation applied — blocking malicious vectors', 'success');
+     
+      let recoveryTime = 1000; // Default
+      if (recoveryStrategyEl.value === 'FAST_MAX_PERFORMANCE') {
+          recoveryTime = 300; // Faster recovery ticks
+      } else if (recoveryStrategyEl.value === 'BIO_REGEN_ONLY') {
+          recoveryTime = 1500; // Slower recovery ticks
+      }
+
+      const recoveryTicks = setInterval(()=>{
+        const net = Math.max(1, networkChart.data.datasets[0].data.slice(-1)[0]*0.85 - Math.random()*6);
+        const cpu = Math.max(5, cpuChart.data.datasets[0].data.slice(-1)[0]*0.88 - Math.random()*4);
+        const mem = Math.max(10, memoryChart.data.datasets[0].data.slice(-1)[0]*0.9 - Math.random()*4);
+        updateChart(networkChart, net); updateChart(cpuChart, cpu); updateChart(memoryChart, mem);
+        if(net < 15 && cpu < 30 && mem < 40){
+          clearInterval(recoveryTicks);
+          logEvent('Shield: Threat neutralized. System stabilizing.', 'success');
+          currentNetworkState='HEALED';
+          currentAttack.endTime = new Date();
+          currentAttack.duration = ((currentAttack.endTime - currentAttack.startTime)/1000).toFixed(2);
+          attackHistory.unshift(currentAttack);
+          if(attackHistory.length>60) attackHistory.pop();
+          currentAttack = null;
+          threatCount += Math.floor(Math.random()*3);
+          threatCounterDisplayEl.textContent = threatCount; // Update main display
+          threatCounterEl.textContent = threatCount; // Update table metric
+          renderHistory();
+         
+          // Code 1 Status Final Update and return to STABLE
+          systemStatusEl.textContent = 'SHIELDED';
+          systemStatusEl.className = 'text-2xl font-bold text-cyan-400';
+          firewallStatusEl.textContent = 'ACTIVE';
+          firewallStatusEl.className = 'text-2xl font-bold text-cyan-400';
+          showNotification('System Recovered. Shield is ACTIVE!', 'success', 4000);
+         
+          setTimeout(()=>{
+            logEvent('System returning to normal standby mode.', 'info');
+            firewallStatusEl.textContent = 'INACTIVE';
+            firewallStatusEl.className = 'text-2xl font-bold text-gray-400';
+            currentNetworkState='STABLE';
+            systemStatusEl.textContent = 'STABLE';
+            systemStatusEl.className = 'text-2xl font-bold text-green-400';
+            updateResilienceIndex();
+           
+            scheduleNextAttack();
+          }, 3500);
+        }
+      }, recoveryTime); // Use dynamic recovery time
+    });
+  }
+
+  // --- NEW: Check Threat Status Logic ---
+  function checkThreatStatus() {
+      // 1. Check for Active Attack (CRITICAL)
+      if (currentNetworkState === 'ATTACK') {
+          const msg = `CRITICAL: Active ${currentAttackType} Attack! Mitigation Required.`;
+          // Red for critical
+          threatCheckResultEl.className = 'mt-2 p-2 rounded-lg text-center font-bold text-sm bg-red-800/70 text-red-300 blinking-border';
+          threatCheckMessageEl.textContent = msg;
+          showNotification('CRITICAL: Active Attack Detected. See Log.', 'danger', 5000); // Notification ONLY on click
+          logEvent('Manual Threat Check: CRITICAL - Active Attack Detected.', 'danger');
+          return;
+      }
+     
+      // 2. Check for Predicted Attack (APPROACHING)
+      if (threatProb > 75) {
+          const msg = `APPROACHING: Threat Probability is ${threatProb.toFixed(1)}%. High Risk Detected.`;
+          // Light Brown/Amber for approaching
+          threatCheckResultEl.className = 'mt-2 p-2 rounded-lg text-center font-bold text-sm bg-yellow-700/50 text-yellow-300';
+          threatCheckMessageEl.textContent = msg;
+          showNotification(`WARNING: High Risk (${threatProb.toFixed(1)}%). Preparing Pre-emption.`, 'warning', 4000); // Notification ONLY on click
+          logEvent(`Manual Threat Check: APPROACHING - Threat Prob: ${threatProb.toFixed(1)}%`, 'ai');
+          return;
+      }
+     
+      // 3. Clear (STABLE)
+      const msg = "CLEAR: All Systems Nominal. No Immediate Threats Detected.";
+      // Green for clear
+      threatCheckResultEl.className = 'mt-2 p-2 rounded-lg text-center font-bold text-sm bg-green-700/50 text-green-300';
+      threatCheckMessageEl.textContent = msg;
+      showNotification('System Clear. No immediate threats detected.', 'success', 3000); // Notification ONLY on click
+      logEvent('Manual Threat Check: CLEAR - All systems nominal.', 'info');
+  }
+
+  // --- Alarm (Tone.js) ---
+  function initializeAudio(){ alarmSound = new Tone.MonoSynth({oscillator:{type:'sine'},envelope:{attack:0.02,decay:0.1,sustain:0.3,release:0.05}}).toDestination(); }
+  function startAlarm(){ if(!alarmSound) initializeAudio(); Tone.Transport.scheduleRepeat(time=>{ if(currentNetworkState==='ATTACK') alarmSound.triggerAttackRelease('C5','8n',time); }, '4n'); Tone.Transport.start(); }
+  function stopAlarm(){ Tone.Transport.cancel(0); Tone.Transport.stop(); }
+
+  // --- History rendering & export ---
+  function renderHistory(){
+    const cont = document.getElementById('history-table-container');
+    if(attackHistory.length===0){ cont.innerHTML = `<div class="small-muted">No recorded attacks yet.</div>`; return; }
+    let html = '<table><thead><tr><th>Start Time</th><th>Type</th><th>Duration(s)</th><th>Peak Net</th><th>Peak CPU</th><th>Peak Mem</th></tr></thead><tbody>';
+    attackHistory.forEach(a=> html += `<tr><td>${new Date(a.startTime).toLocaleString()}</td><td>${a.type}</td><td>${a.duration||'-'}</td><td>${(a.peakNetwork||0).toFixed(1)}%</td><td>${(a.peakCpu||0).toFixed(1)}%</td><td>${(a.peakMemory||0).toFixed(1)}%</td></tr>`);
+    html += '</tbody></table>';
+    cont.innerHTML = html;
+  }
+
+  function downloadCSV(filename, rows){
+    const csv = rows.map(r=> r.map(v=> `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], {type:'text/csv'}); const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url);
+  }
+
+  // --- Digital Twin demo runner & periodic tasks ---
+  setInterval(()=> {
+    // Service Status updates from Code 1
+    updateServicesData();
+    updateServiceDisplay();
+   
+    taskCount += Math.random() > 0.8 ? Math.floor(Math.random()*2) : 0;
+    taskCounterDisplayEl.textContent = taskCount; // Update main display
+    taskCounterEl.textContent = taskCount; // Update table metric
+
+    const cpuVal = cpuChart.data.datasets[0].data.slice(-1)[0] || (Math.random()*10+10);
+    updateChart(cpuChart, Math.max(5, cpuVal + (Math.random()-0.5)*6));
+    updateChart(memoryChart, Math.max(10, (memoryChart.data.datasets[0].data.slice(-1)[0]||30) + (Math.random()-0.5)*5));
+    updateChart(networkChart, Math.max(1, (networkChart.data.datasets[0].data.slice(-1)[0]||5) + (Math.random()-0.6)*3));
+    runPredictor();
+    // checkThreatStatus(); // <<< Status check is only on button click
+  }, 1200);
+
+  setInterval(()=> simulateTwinCycle(), 12000);
+
+  setInterval(()=> {
+    if(Math.random() < 0.05 && currentNetworkState==='STABLE'){
+        // Auto hardware fault trigger now only induces basic Logic Block Failure
+        induceHardwareFault('Logic Block Failure');
+    }
+  }, 16000);
+
+  // --- UI actions (Modified to clear automatic schedule and add notifications) ---
+  ddosBtn.addEventListener('click', ()=> {
+    if (systemModeEl.value === 'autonomous') {
+      clearTimeout(automaticAttackTimeout);
+      logEvent('Manual attack initiated. Auto-schedule temporarily cleared.', 'info');
+    }
+    const intensity = Number(attackIntensityEl.value);
+    startAttack('DDoS', intensity);
+    showNotification(`DDoS Attack Initiated at Intensity ${intensity}.`, 'warning', 4000);
+  });
+  malwareBtn.addEventListener('click', ()=> {
+    if (systemModeEl.value === 'autonomous') {
+      clearTimeout(automaticAttackTimeout);
+      logEvent('Manual attack initiated. Auto-schedule temporarily cleared.', 'info');
+    }
+    const intensity = Number(attackIntensityEl.value);
+    startAttack('Malware', intensity);
+    showNotification(`Malware Injection Initiated at Intensity ${intensity}.`, 'warning', 4000);
+  });
+
+  document.getElementById('activate-shield').addEventListener('click', ()=> {
+    stopAttackAndHeal();
+  });
+ 
+  // Attach the new Check Threat Status function to the button
+  checkThreatStatusBtn.addEventListener('click', checkThreatStatus);
+
+  exportBtn.addEventListener('click', ()=> {
+    if(attackHistory.length===0) {
+        showNotification('No history recorded yet to export.', 'warning');
+        return;
+    }
+    const rows = [['startTime','type','duration','peakNetwork','peakCpu','peakMemory']];
+    attackHistory.forEach(a => rows.push([ new Date(a.startTime).toISOString(), a.type, a.duration||'', a.peakNetwork||0, a.peakCpu||0, a.peakMemory||0 ]));
+    downloadCSV('attack-history.csv', rows);
+    showNotification('Attack History Exported Successfully.', 'success');
+  });
+
+  // Hardware fault buttons use the centralized induceHardwareFault function with specific types
+  induceFaultBtn.addEventListener('click', () => {
+    induceHardwareFault('Logic Block Failure');
+  });
+
+  // NEW BUTTON HANDLERS
+  induceRouteFaultBtn.addEventListener('click', () => {
+    induceHardwareFault('Routing Path Failure');
+  });
+ 
+  // Induce Sensor fault logic is contained within its handler above
+  // isolateServiceBtn logic is contained within its handler above
+  // END NEW BUTTON HANDLERS
+ 
+  simulateTwinBtn.addEventListener('click', ()=> {
+    simulateTwinCycle();
+  });
+
+  // NEW: Event listener for log filter
+  logFilterEl.addEventListener('change', applyLogFilter);
+
+  // NEW: Event listener for System Mode change
+  systemModeEl.addEventListener('change', () => {
+    const mode = systemModeEl.value;
+    if (mode === 'autonomous') {
+      showNotification('System Mode: Autonomous. Auto-attack scheduling restarted.', 'success');
+      scheduleNextAttack();
+    } else {
+      showNotification('System Mode: Manual. Auto-attack scheduling paused.', 'info');
+      clearTimeout(automaticAttackTimeout);
+      logEvent(`Operator switched system mode to MANUAL. Automatic scheduling halted.`, 'info');
+    }
+  });
+
+
+  // --- Helper utilities ---
+  function sleep(ms){ return new Promise(resolve=>setTimeout(resolve,ms)); }
+
+  // --- Render initial state ---
+  initializeMatrixBackground();
+  initializeAudio();
+  initializeHardwareGrid();
+  initializeServices(); // Initialize services grid
+  startServerProcess(); // Start the background task counter/process status
+  renderHardwareGrid();
+  updateResilienceIndex();
+  renderHistory();
+  // checkThreatStatus(); // Initial status check display is removed as requested
+ 
+  // Start automatic attack scheduling (default mode is 'autonomous')
+  scheduleNextAttack();
+ 
+  // Reconcile the digitalTwinSuggest function for the original code structure
+  const digitalTwinSuggestInnerLogic = (fid) => {
+    logTwin(`Sandbox: Running failure model for block #${fid} using selected strategy...`);
+   
+    let spareCost, bioCost;
+
+    const strategy = recoveryStrategyEl.value;
+    if (strategy === 'FAST_MAX_PERFORMANCE') {
+        spareCost = Math.random() * 0.5 + 0.5;
+        bioCost = Math.random() * 4 + 3;      
+    } else if (strategy === 'BIO_REGEN_ONLY') {
+        spareCost = Number.POSITIVE_INFINITY;
+        bioCost = Math.random() * 2 + 1;
+    } else { // AUTO_ENERGY_EFFICIENT (Default/balanced)
+        spareCost = Math.random()*2 + 0.8;
+        bioCost = Math.random()*3 + 1.8;
+    }
+
+    const spare = logicBlocks.find(b=>b.status==='spare');
+    const chosen = spare && spareCost <= bioCost ? {type:'spare', idx: spare.id, energy:spareCost} : {type:'bio', idx:null, energy:bioCost};
+
+    setTimeout(()=> logTwin(`Sandbox Suggestion: ${chosen.type.toUpperCase()} (est. ${chosen.energy.toFixed(2)}W)`), 600);
+    return chosen;
+  };
+ 
+  window.digitalTwinSuggest = digitalTwinSuggestInnerLogic;
+
+
+}); // DOMContentLoaded end
+</script>
+</body>
+</html>
+
+
